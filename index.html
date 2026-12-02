@@ -702,7 +702,7 @@ function onSupabaseError(){
     <img class="poll-header-banner" src="t1-poll-header.jpg" alt="Recensement des puissances">
     <div class="poll-guild">Les Nains de Mithril</div>
 <div class="poll-language" role="group" aria-label="Choix de la langue"><span class="poll-language-label">🌐 <span>LANGUE / LANGUAGE</span></span><div class="poll-language-options"><button type="button" class="lang-fr" onclick="setPollLanguage('fr')">🇫🇷 Français</button><button type="button" class="lang-en" onclick="setPollLanguage('en')">🇬🇧 English</button><button type="button" class="lang-es" onclick="setPollLanguage('es')">🇪🇸 Español</button><button type="button" class="lang-de" onclick="setPollLanguage('de')">🇩🇪 Deutsch</button><button type="button" class="lang-it" onclick="setPollLanguage('it')">🇮🇹 Italiano</button></div></div>
-    <div class="poll-title">Recensement des puissances</div><div class="poll-subtitle">Pour déclarer tes puissances, indique la puissance et le type de chacune de tes deux équipes. Une déclaration par joueur et par recensement.</div><div id="t1RoundLabel" class="t1-help">Chargement du recensement…</div>
+    <div class="poll-title">Recensement des puissances</div><div class="poll-subtitle">Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.</div><div id="t1RoundLabel" class="t1-help">Chargement du recensement…</div>
     <div id="t1ClosedInfo" class="poll-confirm-card" style="display:none">Aucun recensement ouvert. Reviens à la prochaine session.</div>
     <div id="t1Form">
       <div class="poll-step-label">Ton pseudo</div>
@@ -718,22 +718,12 @@ function onSupabaseError(){
         <option value="missile">Missile</option>
         <option value="hybride">Hybride</option>
       </select>
-      <label for="t1Team2Power" class="poll-step-label">⚡ Puissance de l’équipe 2</label>
-      <input id="t1Team2Power" class="t1-field t1-power-field" type="text" inputmode="decimal" autocomplete="off" placeholder="Exemple : 18.31M" maxlength="18" oninput="t1PowerChanged()">
-      <label for="t1Team2Type" class="poll-step-label" style="display:block;margin-top:16px">Type de l’équipe 2</label>
-      <select id="t1Team2Type" class="t1-field" onchange="t1PowerChanged()">
-        <option value="">— Choisir un type —</option>
-        <option value="tank">Tank</option>
-        <option value="avion">Avion</option>
-        <option value="missile">Missile</option>
-        <option value="hybride">Hybride</option>
-      </select>
-      <button id="t1SubmitBtn" class="btn btn-primary t1-action" disabled onclick="t1Submit()">✓ Valider mes puissances</button>
+      <button id="t1SubmitBtn" class="btn btn-primary t1-action" disabled onclick="t1Submit()">✓ Enregistrer ma déclaration</button>
       <div id="t1Status" class="t1-status" aria-live="polite"></div>
     </div>
     <div id="t1Success" style="display:none;text-align:center;padding:22px 0">
       <div class="poll-confirm-icon">✅</div>
-      <div class="poll-confirm-msg">Puissances enregistrées !</div>
+      <div class="poll-confirm-msg">Déclaration enregistrée !</div>
       <p id="t1SuccessText" class="t1-help"></p>
       <p class="t1-help">Ta déclaration est verrouillée. Contacte le staff pour toute correction.</p>
     </div>

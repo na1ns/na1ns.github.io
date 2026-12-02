@@ -1369,18 +1369,14 @@ function getT1TypeKey(player){
 function getEffectivePower(player){
   const rawT1=Number(player?.t1_power??player?.power_t1);
   const t1Power=Number.isFinite(rawT1)&&rawT1>0?rawT1:0;
-  const rawT2=Number(player?.team2_power);
-  const t2Power=Number.isFinite(rawT2)&&rawT2>0?rawT2:t1Power*0.75;
   const type=String(player?.team1_type||player?.t1_type||'').trim().toLowerCase();
   const multiplier=Object.prototype.hasOwnProperty.call(T1_TYPE_MULTIPLIERS,type)?T1_TYPE_MULTIPLIERS[type]:1;
-  return t1Power*multiplier+(t2Power*0.35);
+  return t1Power*multiplier;
 }
 async function loadLatestT1Composition(players=participants){
   players.forEach(player=>{
     player.t1_power=Number(player.power_t1)||0;
     player.team1_type=null;
-    player.team2_power=null;
-    player.team2_type=null;
   });
   if(!sb){t1CompositionError='Connexion à la base de données indisponible.';return false;}
   try{
@@ -1390,7 +1386,7 @@ async function loadLatestT1Composition(players=participants){
     const round=rounds?.[0];
     if(round){
       const {data:submissions,error}=await sb.from('t1_submissions')
-        .select('participant_id,power,team1_type,team2_power,team2_type').eq('round_id',round.id);
+        .select('participant_id,power,team1_type').eq('round_id',round.id);
       if(error)throw error;
       const byPlayer=new Map((submissions||[]).map(entry=>[Number(entry.participant_id),entry]));
       players.forEach(player=>{
@@ -1399,8 +1395,6 @@ async function loadLatestT1Composition(players=participants){
         const submittedPower=Number(submission.power);
         if(Number.isFinite(submittedPower)&&submittedPower>0)player.t1_power=submittedPower;
         player.team1_type=submission.team1_type||null;
-        player.team2_power=Number(submission.team2_power)||null;
-        player.team2_type=submission.team2_type||null;
       });
     }
     t1CompositionError='';
@@ -5225,10 +5219,7 @@ function t1PowerChanged(){
   const input=document.getElementById('t1Power');
   const btn=document.getElementById('t1SubmitBtn');
   const powerValid=!!t1ParsePower(input.value);
-  const valid=powerValid
-    &&!!document.getElementById('t1Team1Type').value
-    &&!!t1ParsePower(document.getElementById('t1Team2Power').value)
-    &&!!document.getElementById('t1Team2Type').value;
+  const valid=powerValid&&!!document.getElementById('t1Team1Type').value;
   if(btn)btn.disabled=t1Busy||!valid;
   input.setAttribute('aria-invalid',input.value&&!powerValid?'true':'false');
 }
@@ -5237,26 +5228,22 @@ async function t1Submit(){
   const select=document.getElementById('t1Player'),id=Number(select.value);
   const p=t1Players.find(x=>x.id===id),power=t1ParsePower(document.getElementById('t1Power').value);
   const team1Type=document.getElementById('t1Team1Type').value;
-  const team2Power=t1ParsePower(document.getElementById('t1Team2Power').value);
-  const team2Type=document.getElementById('t1Team2Type').value;
   if(!t1CurrentRound){t1Status('Aucun recensement T1 ouvert.',true);return;}
   if(!p){t1Status('Sélectionne ton pseudo.',true);return;}
   if(!power){t1Status('Vérifie la puissance : indique par exemple 18.31 ou 18.31M.',true);return;}
   if(!['tank','avion','missile','hybride'].includes(team1Type)){t1Status('Choisis le type de ton équipe 1.',true);return;}
-  if(!team2Power){t1Status('Vérifie la puissance de ton équipe 2.',true);return;}
-  if(!['tank','avion','missile','hybride'].includes(team2Type)){t1Status('Choisis le type de ton équipe 2.',true);return;}
-  if(!confirm(p.name+' : confirmer équipe 1 ('+t1FormatPower(power)+', '+t1TeamTypeLabel(team1Type)+') et équipe 2 ('+t1FormatPower(team2Power)+', '+t1TeamTypeLabel(team2Type)+') ? Tu ne pourras plus modifier cette déclaration.'))return;
+  if(!confirm(p.name+' : confirmer la puissance de ton équipe 1 ('+t1FormatPower(power)+', '+t1TeamTypeLabel(team1Type)+') ? Tu ne pourras plus modifier cette déclaration.'))return;
   t1Busy=true;document.getElementById('t1SubmitBtn').disabled=true;
   try{
-    t1Status('Enregistrement des puissances…');
-    const {error}=await sb.rpc('t1_submit_once_v2',{
+    t1Status('Enregistrement de la puissance…');
+    const {error}=await sb.rpc('t1_submit_once_v3',{
       p_participant_id:id,p_power:power,p_image_path:null,p_round_id:t1CurrentRound.id,
-      p_team1_type:team1Type,p_team2_power:team2Power,p_team2_type:team2Type
+      p_team1_type:team1Type
     });
     if(error)throw error;
     t1Entries[id]=true;localStorage.setItem(participationKey('t1',t1CurrentRound.id),String(id));document.getElementById('t1Form').style.display='none';
     document.getElementById('t1Success').style.display='block';
-    document.getElementById('t1SuccessText').textContent=p.name+' — équipe 1 : '+t1FormatPower(power)+' ('+t1TeamTypeLabel(team1Type)+'), équipe 2 : '+t1FormatPower(team2Power)+' ('+t1TeamTypeLabel(team2Type)+') enregistrées.';
+    document.getElementById('t1SuccessText').textContent=p.name+' — équipe 1 : '+t1FormatPower(power)+' ('+t1TeamTypeLabel(team1Type)+') enregistrée.';
   }catch(e){
     t1Status(e.code==='23505'?'Ce pseudo a déjà transmis sa puissance.':('Envoi impossible : '+e.message),true);
     await refreshT1Select();
@@ -5300,7 +5287,7 @@ async function refreshT1PowerRoster(){
     let submissions=[];
     if(round){
       const {data,error}=await sb.from('t1_submissions')
-        .select('participant_id,power,team1_type,team2_power,team2_type').eq('round_id',round.id);
+        .select('participant_id,power,team1_type').eq('round_id',round.id);
       if(error)throw error;
       submissions=data||[];
     }
@@ -5318,7 +5305,7 @@ async function refreshT1PowerRoster(){
     table.className='t1-power-table';
     const head=document.createElement('thead');
     const headerRow=document.createElement('tr');
-    ['Joueur','Puissance équipe 1','Type équipe 1','Puissance équipe 2','Type équipe 2'].forEach(label=>{
+    ['Joueur','Puissance équipe 1','Type équipe 1'].forEach(label=>{
       const th=document.createElement('th');th.textContent=label;headerRow.appendChild(th);
     });
     head.appendChild(headerRow);
@@ -5338,10 +5325,6 @@ async function refreshT1PowerRoster(){
       row.appendChild(powerCell);
       const team1TypeCell=document.createElement('td');team1TypeCell.className='t1-type-cell';
       team1TypeCell.appendChild(t1TeamTypeIcon(submission?.team1_type));row.appendChild(team1TypeCell);
-      const team2PowerCell=document.createElement('td');team2PowerCell.textContent=submission?.team2_power?t1FormatPower(submission.team2_power):'—';
-      row.appendChild(team2PowerCell);
-      const team2TypeCell=document.createElement('td');team2TypeCell.className='t1-type-cell';
-      team2TypeCell.appendChild(t1TeamTypeIcon(submission?.team2_type));row.appendChild(team2TypeCell);
       body.appendChild(row);
     });
     table.append(head,body);
@@ -5569,10 +5552,10 @@ Object.assign(pollTranslationsEs, {"— Sélectionne ton pseudo —": "— Selec
 Object.assign(pollTranslationsDe, {"— Sélectionne ton pseudo —": "— Wähle deinen Spielernamen —", "Prends une capture de l’écran de formation de ton équipe T1, avec ": "Mache einen Screenshot deiner T1-Teamaufstellung, auf dem ", "la puissance totale bien visible en haut": "die Gesamtstärke oben deutlich sichtbar ist", " (ici : ": " (hier: ", "). Voici un exemple :": "). Hier ist ein Beispiel:", "Sondage en cours — ": "Umfrage läuft — ", "Sondage clos": "Umfrage geschlossen", "Ce sondage est clôturé. Reviens à la prochaine session.": "Diese Umfrage ist geschlossen. Komm zur nächsten Runde zurück.", "Aucun recensement ouvert. Reviens à la prochaine session.": "Keine Erfassung geöffnet. Komm zur nächsten Runde zurück."});
 Object.assign(pollTranslationsIt, {"— Sélectionne ton pseudo —": "— Seleziona il tuo nome giocatore —", "Prends une capture de l’écran de formation de ton équipe T1, avec ": "Fai uno screenshot della formazione della tua squadra T1, con ", "la puissance totale bien visible en haut": "la potenza totale ben visibile in alto", " (ici : ": " (qui: ", "). Voici un exemple :": "). Ecco un esempio:", "Sondage en cours — ": "Sondaggio in corso — ", "Sondage clos": "Sondaggio chiuso", "Ce sondage est clôturé. Reviens à la prochaine session.": "Questo sondaggio è chiuso. Torna alla prossima sessione.", "Aucun recensement ouvert. Reviens à la prochaine session.": "Nessun censimento aperto. Torna alla prossima sessione."});
 const t1FormTranslations={
- en:{'Recensement des puissances':'Power survey','Pour déclarer tes puissances, ajoute une capture d’écran de ton équipe 1. Les puissances seront reconnues automatiquement. Une seule déclaration par joueur et par recensement.':'To report your powers, upload a screenshot of team 1. Power will be detected automatically. One submission per player per survey.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Detected team 1 power (editable)','✓ Valider mes puissances':'✓ Submit my powers','Puissances enregistrées !':'Powers saved!','Type de l’équipe 1':'Team 1 type','Type de l’équipe 2':'Team 2 type','Puissance de l’équipe 2':'Team 2 power','— Choisir un type —':'— Choose a type —','Tank':'Tank','Avion':'Aircraft','Missile':'Missile','Hybride':'Hybrid','Missile hybride':'Hybrid missile','Choisis le type de ton équipe 1.':'Choose your team 1 type.','Vérifie la puissance de ton équipe 2.':'Check your team 2 power.','Choisis le type de ton équipe 2.':'Choose your team 2 type.'},
- es:{'Recensement des puissances':'Censo de potencias','Pour déclarer tes puissances, ajoute une capture d’écran de ton équipe 1. Les puissances seront reconnues automatiquement. Une seule déclaration par joueur et par recensement.':'Para declarar tus potencias, sube una captura de pantalla de tu equipo 1. Las potencias se detectarán automáticamente. Una declaración por jugador y por censo.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Potencia del equipo 1 detectada (editable)','✓ Valider mes puissances':'✓ Enviar mis potencias','Puissances enregistrées !':'¡Potencias guardadas!','Type de l’équipe 1':'Tipo del equipo 1','Type de l’équipe 2':'Tipo del equipo 2','Puissance de l’équipe 2':'Potencia del equipo 2','— Choisir un type —':'— Elige un tipo —','Tank':'Tanque','Avion':'Avión','Missile':'Misil','Hybride':'Híbrido','Missile hybride':'Misil híbrido','Choisis le type de ton équipe 1.':'Elige el tipo de tu equipo 1.','Vérifie la puissance de ton équipe 2.':'Comprueba la potencia de tu equipo 2.','Choisis le type de ton équipe 2.':'Elige el tipo de tu equipo 2.'},
- de:{'Recensement des puissances':'Krafterfassung','Pour déclarer tes puissances, ajoute une capture d’écran de ton équipe 1. Les puissances seront reconnues automatiquement. Une seule déclaration par joueur et par recensement.':'Um deine Kräfte zu melden, lade einen Screenshot von Team 1 hoch. Die Kräfte werden automatisch erkannt. Eine Meldung pro Spieler und Erfassung.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Erkannte Kraft von Team 1 (bearbeitbar)','✓ Valider mes puissances':'✓ Meine Kräfte absenden','Puissances enregistrées !':'Kräfte gespeichert!','Type de l’équipe 1':'Typ von Team 1','Type de l’équipe 2':'Typ von Team 2','Puissance de l’équipe 2':'Kraft von Team 2','— Choisir un type —':'— Typ auswählen —','Tank':'Panzer','Avion':'Flugzeug','Missile':'Rakete','Hybride':'Hybrid','Missile hybride':'Hybridrakete','Choisis le type de ton équipe 1.':'Wähle den Typ deines Teams 1.','Vérifie la puissance de ton équipe 2.':'Prüfe die Kraft deines Teams 2.','Choisis le type de ton équipe 2.':'Wähle den Typ deines Teams 2.'},
- it:{'Recensement des puissances':'Censimento potenze','Pour déclarer tes puissances, ajoute une capture d’écran de ton équipe 1. Les puissances seront reconnues automatiquement. Une seule déclaration par joueur et par recensement.':'Per dichiarare le tue potenze, carica uno screenshot della squadra 1. Le potenze verranno rilevate automaticamente. Una dichiarazione per giocatore e censimento.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Potenza della squadra 1 rilevata (modificabile)','✓ Valider mes puissances':'✓ Invia le mie potenze','Puissances enregistrées !':'Potenze salvate!','Type de l’équipe 1':'Tipo della squadra 1','Type de l’équipe 2':'Tipo della squadra 2','Puissance de l’équipe 2':'Potenza della squadra 2','— Choisir un type —':'— Scegli un tipo —','Tank':'Carro armato','Avion':'Aereo','Missile':'Missile','Hybride':'Ibrido','Missile hybride':'Missile ibrido','Choisis le type de ton équipe 1.':'Scegli il tipo della tua squadra 1.','Vérifie la puissance de ton équipe 2.':'Controlla la potenza della tua squadra 2.','Choisis le type de ton équipe 2.':'Scegli il tipo della tua squadra 2.'}
+ en:{'Recensement des puissances':'Power survey','Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Report the power and type of your first team. One submission per player per survey.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Detected team 1 power (editable)','✓ Enregistrer ma déclaration':'✓ Submit my entry','Déclaration enregistrée !':'Entry saved!','Type de l’équipe 1':'Team 1 type','— Choisir un type —':'— Choose a type —','Tank':'Tank','Avion':'Aircraft','Missile':'Missile','Hybride':'Hybrid','Missile hybride':'Hybrid missile','Choisis le type de ton équipe 1.':'Choose your team 1 type.'},
+ es:{'Recensement des puissances':'Censo de potencias','Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Indica la potencia y el tipo de tu primer equipo. Un envío por jugador y censo.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Potencia del equipo 1 detectada (editable)','✓ Enregistrer ma déclaration':'✓ Enviar mi declaración','Déclaration enregistrée !':'¡Declaración guardada!','Type de l’équipe 1':'Tipo del equipo 1','— Choisir un type —':'— Elige un tipo —','Tank':'Tanque','Avion':'Avión','Missile':'Misil','Hybride':'Híbrido','Missile hybride':'Misil híbrido','Choisis le type de ton équipe 1.':'Elige el tipo de tu equipo 1.'},
+ de:{'Recensement des puissances':'Krafterfassung','Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Gib die Stärke und den Typ deines ersten Teams an. Eine Meldung pro Spieler und Erfassung.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Erkannte Kraft von Team 1 (bearbeitbar)','✓ Enregistrer ma déclaration':'✓ Meine Meldung absenden','Déclaration enregistrée !':'Meldung gespeichert!','Type de l’équipe 1':'Typ von Team 1','— Choisir un type —':'— Typ auswählen —','Tank':'Panzer','Avion':'Flugzeug','Missile':'Rakete','Hybride':'Hybrid','Missile hybride':'Hybridrakete','Choisis le type de ton équipe 1.':'Wähle den Typ deines Teams 1.'},
+ it:{'Recensement des puissances':'Censimento potenze','Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Indica la potenza e il tipo della tua prima squadra. Un invio per giocatore e censimento.','⚡ Puissance de l’équipe 1 détectée (modifiable)':'⚡ Potenza della squadra 1 rilevata (modificabile)','✓ Enregistrer ma déclaration':'✓ Invia la mia dichiarazione','Déclaration enregistrée !':'Dichiarazione salvata!','Type de l’équipe 1':'Tipo della squadra 1','— Choisir un type —':'— Scegli un tipo —','Tank':'Carro armato','Avion':'Aereo','Missile':'Missile','Hybride':'Ibrido','Missile hybride':'Missile ibrido','Choisis le type de ton équipe 1.':'Scegli il tipo della tua squadra 1.'}
 };
 Object.assign(pollTranslations,t1FormTranslations.en);
 Object.assign(pollTranslationsEs,t1FormTranslations.es);
@@ -5580,28 +5563,36 @@ Object.assign(pollTranslationsDe,t1FormTranslations.de);
 Object.assign(pollTranslationsIt,t1FormTranslations.it);
 const t1NoImageTranslations={
  en:{
-  'Pour déclarer tes puissances, indique la puissance et le type de chacune de tes deux équipes. Une déclaration par joueur et par recensement.':'To report your powers, enter the power and type of both teams. One submission per player per survey.',
+  'Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Report the power and type of your first team. One submission per player per survey.',
   '⚡ Puissance de l’équipe 1':'⚡ Team 1 power',
   'Saisis la puissance de ton équipe 1 en millions (ex. 18.31M). Tu peux utiliser un point ou une virgule.':'Enter your team 1 power in millions (e.g. 18.31M). You can use a dot or comma.',
-  'Enregistrement des puissances…':'Saving powers…'
+  'Enregistrement de la puissance…':'Saving power…',
+  '✓ Enregistrer ma déclaration':'✓ Submit my entry',
+  'Déclaration enregistrée !':'Entry saved!'
  },
  es:{
-  'Pour déclarer tes puissances, indique la puissance et le type de chacune de tes deux équipes. Une déclaration par joueur et par recensement.':'Para declarar tus potencias, indica la potencia y el tipo de tus dos equipos. Un envío por jugador y censo.',
+  'Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Indica la potencia y el tipo de tu primer equipo. Un envío por jugador y censo.',
   '⚡ Puissance de l’équipe 1':'⚡ Potencia del equipo 1',
   'Saisis la puissance de ton équipe 1 en millions (ex. 18.31M). Tu peux utiliser un point ou une virgule.':'Introduce la potencia de tu equipo 1 en millones (ej. 18.31M). Puedes usar punto o coma.',
-  'Enregistrement des puissances…':'Guardando potencias…'
+  'Enregistrement de la puissance…':'Guardando potencia…',
+  '✓ Enregistrer ma déclaration':'✓ Enviar mi declaración',
+  'Déclaration enregistrée !':'¡Declaración guardada!'
  },
  de:{
-  'Pour déclarer tes puissances, indique la puissance et le type de chacune de tes deux équipes. Une déclaration par joueur et par recensement.':'Gib die Stärke und den Typ beider Teams an. Eine Meldung pro Spieler und Erfassung.',
+  'Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Gib die Stärke und den Typ deines ersten Teams an. Eine Meldung pro Spieler und Erfassung.',
   '⚡ Puissance de l’équipe 1':'⚡ Kraft von Team 1',
   'Saisis la puissance de ton équipe 1 en millions (ex. 18.31M). Tu peux utiliser un point ou une virgule.':'Gib die Kraft von Team 1 in Millionen ein (z. B. 18,31M). Punkt oder Komma ist möglich.',
-  'Enregistrement des puissances…':'Kräfte werden gespeichert…'
+  'Enregistrement de la puissance…':'Kraft wird gespeichert…',
+  '✓ Enregistrer ma déclaration':'✓ Meine Meldung absenden',
+  'Déclaration enregistrée !':'Meldung gespeichert!'
  },
  it:{
-  'Pour déclarer tes puissances, indique la puissance et le type de chacune de tes deux équipes. Une déclaration par joueur et par recensement.':'Per dichiarare le tue potenze, indica potenza e tipo di entrambe le squadre. Un invio per giocatore e censimento.',
+  'Déclare la puissance et le type de ton équipe 1. Une déclaration par joueur et par recensement.':'Indica la potenza e il tipo della tua prima squadra. Un invio per giocatore e censimento.',
   '⚡ Puissance de l’équipe 1':'⚡ Potenza della squadra 1',
   'Saisis la puissance de ton équipe 1 en millions (ex. 18.31M). Tu peux utiliser un point ou une virgule.':'Inserisci la potenza della squadra 1 in milioni (es. 18.31M). Puoi usare il punto o la virgola.',
-  'Enregistrement des puissances…':'Salvataggio potenze…'
+  'Enregistrement de la puissance…':'Salvataggio potenza…',
+  '✓ Enregistrer ma déclaration':'✓ Invia la mia dichiarazione',
+  'Déclaration enregistrée !':'Dichiarazione salvata!'
  }
 };
 Object.assign(pollTranslations,t1NoImageTranslations.en);
@@ -5659,7 +5650,7 @@ function applyPollTranslations(){
    const original=pollOriginalText.get(node),translated=translatePollString(original);
    if(node.nodeValue!==translated)node.nodeValue=translated;
   }
-  root.querySelectorAll('#t1Team1Type option,#t1Team2Type option').forEach(option=>{
+  root.querySelectorAll('#t1Team1Type option').forEach(option=>{
    const textNode=option.firstChild;if(!textNode)return;
    if(!pollOriginalText.has(textNode))pollOriginalText.set(textNode,textNode.nodeValue);
    const translated=translatePollString(pollOriginalText.get(textNode));
