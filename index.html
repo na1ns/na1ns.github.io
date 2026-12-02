@@ -140,7 +140,7 @@ function onSupabaseError(){
         <div class="dashboard-subnav poll-management-tabs" data-dashboard-tabs="pollTypes" role="tablist" aria-label="Types de sondage">
           <button type="button" class="dashboard-subnav-btn active" id="tddPollTab" role="tab" aria-selected="true" aria-controls="tddPollPanel" tabindex="0" data-dashboard-tab="tddPollPanel" onclick="setDashboardTab('pollTypes','tddPollPanel')">🏜️ Tempête du désert</button>
           <button type="button" class="dashboard-subnav-btn" id="canyonPollTab" role="tab" aria-selected="false" aria-controls="canyonPollPanel" tabindex="-1" data-dashboard-tab="canyonPollPanel" onclick="setDashboardTab('pollTypes','canyonPollPanel')">⚔️ Canyon</button>
-          <button type="button" class="dashboard-subnav-btn" id="t1PollTab" role="tab" aria-selected="false" aria-controls="t1PollPanel" tabindex="-1" data-dashboard-tab="t1PollPanel" onclick="setDashboardTab('pollTypes','t1PollPanel')">⚡ Puissances</button>
+          <button type="button" class="dashboard-subnav-btn" id="t1PollTab" role="tab" aria-selected="false" aria-controls="t1PollPanel" tabindex="-1" data-dashboard-tab="t1PollPanel" onclick="setDashboardTab('pollTypes','t1PollPanel')">⚡ Recensement des puissances</button>
           <button type="button" class="dashboard-subnav-btn" id="publicPollsTab" role="tab" aria-selected="false" aria-controls="publicPollsPanel" tabindex="-1" data-dashboard-tab="publicPollsPanel" onclick="setDashboardTab('pollTypes','publicPollsPanel')">🌐 Centre de sondage</button>
         </div>
         <div class="poll-management-panel" id="tddPollPanel" role="tabpanel" aria-labelledby="tddPollTab" tabindex="0">
@@ -699,7 +699,7 @@ function onSupabaseError(){
 
 <!-- ══ SONDAGE PUISSANCE T1 ══ -->
 <div id="t1PollOverlay"><div class="poll-page">
-    <img class="t1-poll-banner" src="t1-poll-header.png" alt="Bataille de Last War">
+    <img class="poll-header-banner" src="t1-poll-header.jpg" alt="Recensement des puissances">
     <div class="poll-guild">Les Nains de Mithril</div>
 <div class="poll-language" role="group" aria-label="Choix de la langue"><span class="poll-language-label">🌐 <span>LANGUE / LANGUAGE</span></span><div class="poll-language-options"><button type="button" class="lang-fr" onclick="setPollLanguage('fr')">🇫🇷 Français</button><button type="button" class="lang-en" onclick="setPollLanguage('en')">🇬🇧 English</button><button type="button" class="lang-es" onclick="setPollLanguage('es')">🇪🇸 Español</button><button type="button" class="lang-de" onclick="setPollLanguage('de')">🇩🇪 Deutsch</button><button type="button" class="lang-it" onclick="setPollLanguage('it')">🇮🇹 Italiano</button></div></div>
     <div class="poll-title">Recensement des puissances</div><div class="poll-subtitle">Pour déclarer tes puissances, indique la puissance et le type de chacune de tes deux équipes. Une déclaration par joueur et par recensement.</div><div id="t1RoundLabel" class="t1-help">Chargement du recensement…</div>
@@ -740,7 +740,7 @@ function onSupabaseError(){
   </div>
 </div>
 <div id="canyonPollOverlay" style="display:none"><div class="poll-page">
-    <img class="canyon-poll-banner" src="canyon-poll-header.jpg" alt="Tempête du Canyon">
+    <img class="poll-header-banner" src="canyon-poll-header.jpg" alt="Tempête du Canyon">
     <div class="poll-guild">Les Nains de Mithril</div>
 <div class="poll-language" role="group" aria-label="Choix de la langue"><span class="poll-language-label">🌐 <span>LANGUE / LANGUAGE</span></span><div class="poll-language-options"><button type="button" class="lang-fr" onclick="setPollLanguage('fr')">🇫🇷 Français</button><button type="button" class="lang-en" onclick="setPollLanguage('en')">🇬🇧 English</button><button type="button" class="lang-es" onclick="setPollLanguage('es')">🇪🇸 Español</button><button type="button" class="lang-de" onclick="setPollLanguage('de')">🇩🇪 Deutsch</button><button type="button" class="lang-it" onclick="setPollLanguage('it')">🇮🇹 Italiano</button></div></div>
     <div class="poll-title">Bataille du Canyon</div>
@@ -769,7 +769,7 @@ function onSupabaseError(){
 </div>
 <!-- ══ POLL TDD ══ -->
 <div id="pollOverlay" style="display:none"><div class="poll-page">
-    <div class="poll-logo">⚔️</div>
+    <img class="poll-header-banner" src="desert.jpg" alt="Tempête du Désert">
     <div class="poll-guild">Les Nains de Mithril</div>
 <div class="poll-language" role="group" aria-label="Choix de la langue"><span class="poll-language-label">🌐 <span>LANGUE / LANGUAGE</span></span><div class="poll-language-options"><button type="button" class="lang-fr" onclick="setPollLanguage('fr')">🇫🇷 Français</button><button type="button" class="lang-en" onclick="setPollLanguage('en')">🇬🇧 English</button><button type="button" class="lang-es" onclick="setPollLanguage('es')">🇪🇸 Español</button><button type="button" class="lang-de" onclick="setPollLanguage('de')">🇩🇪 Deutsch</button><button type="button" class="lang-it" onclick="setPollLanguage('it')">🇮🇹 Italiano</button></div></div>
     <div class="poll-title">Tempête du Désert</div>
