@@ -1766,35 +1766,47 @@ function renderPlanning(){
   const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+6);
   if(labelEl)labelEl.textContent=`Semaine du ${formatDateShort(weekStart)} au ${weekEnd.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'})}`;
   const todayIdx=new Date().getDay();
-  const drawsByDay=new Map();
+  const drawsByDay=Array.from({length:7},()=>[]);
   weeklyDrawsData.forEach(draw=>{
-    if(!drawsByDay.has(draw.day_index))drawsByDay.set(draw.day_index,[]);
-    drawsByDay.get(draw.day_index).push(draw);
+    if(Number.isInteger(draw.day_index)&&draw.day_index>=0&&draw.day_index<7){
+      drawsByDay[draw.day_index].push(draw);
+    }
   });
-  container.innerHTML=[...drawsByDay.entries()].map(([dayIndex,draws])=>{
+  const missingCount=drawsByDay.reduce((missing,draws)=>missing+Math.max(0,2-draws.length),0);
+  const dayCards=drawsByDay.map((draws,dayIndex)=>{
     const dayName=DAYS_LABELS_WEEK[dayIndex]||`Jour ${dayIndex+1}`;
     const jsDay=dayIndex===6?0:dayIndex+1;
     const isToday=jsDay===todayIdx;
     const canEdit=isAdminOrStaff();
+    const trainRows=draws.map((draw,index)=>{
+      const absBtnDrv=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'driver','${draw.driver.replace(/'/g,"\\'")}')">✕</button>`:'';
+      const absBtnVip=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'vip','${draw.vip.replace(/'/g,"\\'")}')">✕</button>`:'';
+      return `<div class="planning-train">
+        <span class="planning-train-name">Train ${index+1}</span>
+        <div class="planning-roles">
+          <div class="planning-role planning-role-wrap"><span class="planning-role-icon">🚗</span><span class="planning-role-name">${draw.driver}</span>${absBtnDrv}</div>
+          <span class="planning-sep">·</span>
+          <div class="planning-role planning-role-wrap"><span class="planning-role-icon">⭐</span><span class="planning-role-name">${draw.vip}</span>${absBtnVip}</div>
+        </div>
+      </div>`;
+    });
+    for(let i=draws.length;i<2;i++){
+      trainRows.push(`<div class="planning-train">
+        <span class="planning-train-name">Train ${i+1}</span>
+        <span class="planning-train-missing">Tirage non effectué</span>
+      </div>`);
+    }
     return `<div class="planning-day-card${isToday?' today':''}">
       <div class="planning-day-name">
         ${isToday?'📍 ':''}${dayName}
         ${isToday?'<span class="planning-today-badge">Aujourd\'hui</span>':''}
       </div>
-      <div class="planning-trains">${draws.map((draw,index)=>{
-        const absBtnDrv=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'driver','${draw.driver.replace(/'/g,"\'")}')">✕</button>`:'';
-        const absBtnVip=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'vip','${draw.vip.replace(/'/g,"\'")}')">✕</button>`:'';
-        return `<div class="planning-train">
-          <span class="planning-train-name">Train ${index+1}</span>
-          <div class="planning-roles">
-            <div class="planning-role planning-role-wrap"><span class="planning-role-icon">🚗</span><span class="planning-role-name">${draw.driver}</span>${absBtnDrv}</div>
-            <span class="planning-sep">·</span>
-            <div class="planning-role planning-role-wrap"><span class="planning-role-icon">⭐</span><span class="planning-role-name">${draw.vip}</span>${absBtnVip}</div>
-          </div>
-        </div>`;
-      }).join('')}</div>
+      <div class="planning-trains">${trainRows.join('')}</div>
     </div>`;
   }).join('');
+  container.innerHTML=(missingCount
+    ?`<div class="planning-incomplete">Il manque ${missingCount} tirage${missingCount>1?'s':''} pour compléter les 2 trains par jour. Relance la génération des 14 tirages pour remplir le planning.</div>`
+    :'')+dayCards;
 }
 
 function copyPlanningText(){
@@ -1917,7 +1929,7 @@ async function doManual(){
 }
 
 async function archiveWeek(){
-  if(!confirm(`Procéder aux 14 tirages de la semaine (2 par jour) ?`))return;
+  if(!confirm(`Générer les 14 tirages de la semaine (2 par jour) ?\n\nLe planning de la semaine prochaine sera remplacé s'il existe déjà.`))return;
   setBusy(true);
   await doWeeklyDraws();
   setBusy(false);
@@ -2235,6 +2247,7 @@ async function doWeeklyDraws(){
     }
   });
   if(updateOps.length)await Promise.all(updateOps);
+  await loadWeeklyDraws();
   window._currentWeeklyDraws={draws,weekStart};
   document.getElementById('showWeeklyDrawsBtn').style.display='flex';
   toast(bufferActive?'14 tirages effectués avec les stats de la semaine passée ! 📦🎲':'14 tirages effectués pour la semaine ! 🎲');
