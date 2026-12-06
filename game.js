@@ -1135,9 +1135,11 @@ async function confirmReplace(newPlayerName){
   // weekly_draws stocke day_index (0=Lundi…6=Dimanche), pas week_day en texte
   if(draw && draw.day_index !== undefined){
     const dayName = DAYS_LABELS_WEEK[draw.day_index];
+    const otherField = field==='driver' ? 'vip' : 'driver';
     const {data: histEntries} = await sb.from('historique')
       .select('id')
       .eq(field, sanctionPlayerName)
+      .eq(otherField, draw[otherField])
       .eq('week_day', dayName)
       .eq('is_weekly', true)
       .order('created_at', {ascending: false})
@@ -1728,10 +1730,10 @@ function formatDateShort(dateStr){
 async function loadWeeklyDraws(){
   if(!sb)return;
   const nextMonday=getNextMonday();
-  let{data}=await sb.from('weekly_draws').select('*').eq('week_start',nextMonday).order('day_index');
+  let{data}=await sb.from('weekly_draws').select('*').eq('week_start',nextMonday).order('day_index').order('id');
   if(!data||!data.length){
     const currMonday=getCurrentMonday();
-    const res=await sb.from('weekly_draws').select('*').eq('week_start',currMonday).order('day_index');
+    const res=await sb.from('weekly_draws').select('*').eq('week_start',currMonday).order('day_index').order('id');
     data=res.data;
   }
   weeklyDrawsData=data||[];
@@ -1764,23 +1766,33 @@ function renderPlanning(){
   const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+6);
   if(labelEl)labelEl.textContent=`Semaine du ${formatDateShort(weekStart)} au ${weekEnd.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'})}`;
   const todayIdx=new Date().getDay();
-  container.innerHTML=weeklyDrawsData.map(draw=>{
-    const dayName=DAYS_LABELS_WEEK[draw.day_index]||`Jour ${draw.day_index+1}`;
-    const jsDay=draw.day_index===6?0:draw.day_index+1;
+  const drawsByDay=new Map();
+  weeklyDrawsData.forEach(draw=>{
+    if(!drawsByDay.has(draw.day_index))drawsByDay.set(draw.day_index,[]);
+    drawsByDay.get(draw.day_index).push(draw);
+  });
+  container.innerHTML=[...drawsByDay.entries()].map(([dayIndex,draws])=>{
+    const dayName=DAYS_LABELS_WEEK[dayIndex]||`Jour ${dayIndex+1}`;
+    const jsDay=dayIndex===6?0:dayIndex+1;
     const isToday=jsDay===todayIdx;
     const canEdit=isAdminOrStaff();
-    const absBtnDrv=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'driver','${draw.driver.replace(/'/g,"\'")}')">✕</button>`:'';
-    const absBtnVip=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'vip','${draw.vip.replace(/'/g,"\'")}')">✕</button>`:'';
     return `<div class="planning-day-card${isToday?' today':''}">
       <div class="planning-day-name">
         ${isToday?'📍 ':''}${dayName}
         ${isToday?'<span class="planning-today-badge">Aujourd\'hui</span>':''}
       </div>
-      <div class="planning-roles">
-        <div class="planning-role planning-role-wrap"><span class="planning-role-icon">🚗</span><span class="planning-role-name">${draw.driver}</span>${absBtnDrv}</div>
-        <span class="planning-sep">·</span>
-        <div class="planning-role planning-role-wrap"><span class="planning-role-icon">⭐</span><span class="planning-role-name">${draw.vip}</span>${absBtnVip}</div>
-      </div>
+      <div class="planning-trains">${draws.map((draw,index)=>{
+        const absBtnDrv=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'driver','${draw.driver.replace(/'/g,"\'")}')">✕</button>`:'';
+        const absBtnVip=canEdit?`<button class="planning-absent-btn" title="Signaler absent" onclick="openAbsentModal(event,${draw.id},'vip','${draw.vip.replace(/'/g,"\'")}')">✕</button>`:'';
+        return `<div class="planning-train">
+          <span class="planning-train-name">Train ${index+1}</span>
+          <div class="planning-roles">
+            <div class="planning-role planning-role-wrap"><span class="planning-role-icon">🚗</span><span class="planning-role-name">${draw.driver}</span>${absBtnDrv}</div>
+            <span class="planning-sep">·</span>
+            <div class="planning-role planning-role-wrap"><span class="planning-role-icon">⭐</span><span class="planning-role-name">${draw.vip}</span>${absBtnVip}</div>
+          </div>
+        </div>`;
+      }).join('')}</div>
     </div>`;
   }).join('');
 }
@@ -1790,15 +1802,16 @@ function copyPlanningText(){
   const weekStart=weeklyDrawsData[0].week_start;
   const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+6);
   let txt='';
+  const dayCounts={};
   weeklyDrawsData.forEach(draw=>{
     const dayName=DAYS_LABELS_WEEK[draw.day_index]||`Jour ${draw.day_index+1}`;
-    txt+=`${dayName} - Chauffeur: ${draw.driver} / VIP: ${draw.vip}\n`;
+    dayCounts[draw.day_index]=(dayCounts[draw.day_index]||0)+1;
+    txt+=`${dayName} - Train ${dayCounts[draw.day_index]} - Chauffeur: ${draw.driver} / VIP: ${draw.vip}\n`;
   });
   txt=txt.trim();
-  txt = txt.trim().slice(0, 500);
 
 navigator.clipboard.writeText(txt)
-  .then(()=>toast(`Planning copié (${txt.length}/500 caractères)`))
+  .then(()=>toast('Planning copié'))
   .catch(()=>toast('Erreur de copie'));
 }
 
@@ -1904,7 +1917,7 @@ async function doManual(){
 }
 
 async function archiveWeek(){
-  if(!confirm(`Procéder aux 7 tirages de la semaine ?`))return;
+  if(!confirm(`Procéder aux 14 tirages de la semaine (2 par jour) ?`))return;
   setBusy(true);
   await doWeeklyDraws();
   setBusy(false);
@@ -2103,8 +2116,8 @@ async function doWeeklyDraws(){
   let localDriverTotal=totalDrivers;
   let localVipTotal=totalVips;
 
-  // Quand la priorité staff est active, on réserve au moins une journée
-  // à chaque membre du staff (dans la limite des 7 jours), en commençant
+  // Quand la priorité staff est active, on réserve au moins un tirage
+  // à chaque membre du staff (dans la limite des 14 tirages), en commençant
   // par ceux qui ont le moins de tirages cumulés.
   const staffWaiting = priorityModeActive
     ? pool.filter(p=>p.is_priority).sort((a,b)=>{
@@ -2116,13 +2129,16 @@ async function doWeeklyDraws(){
     : [];
   const staffScheduled = new Set();
 
-  function pickForcedStaff(){
-    const candidates=staffWaiting.filter(p=>!staffScheduled.has(p.id)&&!usedAny.has(p.id));
+  function pickForcedStaff(dayStaffScheduled){
+    if(dayStaffScheduled.size)return null;
+    const candidates=staffWaiting.filter(p=>!staffScheduled.has(p.id)&&!dayStaffScheduled.has(p.id)&&!usedAny.has(p.id));
     return candidates.length ? candidates[0] : null;
   }
 
   for(let day=0;day<7;day++){
-    const forcedStaff = pickForcedStaff();
+   const dayStaffScheduled=new Set();
+   for(let train=0;train<2;train++){
+    const forcedStaff = pickForcedStaff(dayStaffScheduled);
 
     // ── Tirage du chauffeur ──
     // Si un membre du staff doit encore être assuré cette semaine,
@@ -2137,13 +2153,16 @@ async function doWeeklyDraws(){
     }
     if(!driver){
       // Priorité 1 : pas encore tiré cette semaine (ni chauffeur ni VIP)
-      let dPool=pool.filter(p=>!usedAny.has(p.id));
+      let dPool=pool.filter(p=>!usedAny.has(p.id)&&(!priorityModeActive||!dayStaffScheduled.size||!p.is_priority));
+      if(dPool.length<1) dPool=pool.filter(p=>!usedAny.has(p.id));
       // Priorité 2 : pas encore chauffeur cette semaine
+      if(dPool.length<1) dPool=pool.filter(p=>!usedDrivers.has(p.id)&&(!priorityModeActive||!dayStaffScheduled.size||!p.is_priority));
       if(dPool.length<1) dPool=pool.filter(p=>!usedDrivers.has(p.id));
       // Priorité 3 : tout le pool
       if(dPool.length<1) dPool=[...pool];
       driver=pickByDebt(dPool,'driver_count',localDriverTotal);
     }
+    if(priorityModeActive && driver.is_priority)dayStaffScheduled.add(driver.id);
 
     // ── Tirage du VIP ──
     // Si un membre du staff doit être assuré et qu'il n'a pas été choisi
@@ -2156,7 +2175,7 @@ async function doWeeklyDraws(){
       // Si le chauffeur est staff, on conserve la règle historique :
       // éviter un second membre staff le même jour lorsque c'est possible.
       const driverIsStaff = priorityModeActive && driver.is_priority;
-      const excludeStaff  = p => driverIsStaff && p.is_priority;
+      const excludeStaff  = p => (driverIsStaff||dayStaffScheduled.size>0) && p.is_priority;
 
       // Priorité 1 : pas encore tiré cette semaine, hors chauffeur du jour (+ règle staff)
       let vPool=pool.filter(p=>p.id!==driver.id&&!usedAny.has(p.id)&&!excludeStaff(p));
@@ -2173,7 +2192,10 @@ async function doWeeklyDraws(){
 
     if(forcedStaff) staffScheduled.add(forcedStaff.id);
     if(priorityModeActive && driver.is_priority) staffScheduled.add(driver.id);
-    if(priorityModeActive && vip.is_priority) staffScheduled.add(vip.id);
+    if(priorityModeActive && vip.is_priority){
+      staffScheduled.add(vip.id);
+      dayStaffScheduled.add(vip.id);
+    }
 
     draws.push({driver:driver.name,vip:vip.name,day});
 
@@ -2189,8 +2211,9 @@ async function doWeeklyDraws(){
       if(p.id===vip.id)return{...p,vip_count:(p.vip_count||0)+1};
       return p;
     });
+   }
   }
-   await sb.from('weekly_draws').insert(draws.map(d=>({week_start:weekStart,day_index:d.day,driver:d.driver,vip:d.vip})));
+  await sb.from('weekly_draws').insert(draws.map(d=>({week_start:weekStart,day_index:d.day,driver:d.driver,vip:d.vip})));
 
   // ── Ajout dans l'historique des tirages ──
   const histRows=draws.map(d=>({
@@ -2214,7 +2237,7 @@ async function doWeeklyDraws(){
   if(updateOps.length)await Promise.all(updateOps);
   window._currentWeeklyDraws={draws,weekStart};
   document.getElementById('showWeeklyDrawsBtn').style.display='flex';
-  toast(bufferActive?'7 tirages effectués avec les stats de la semaine passée ! 📦🎲':'7 tirages effectués pour la semaine ! 🎲');
+  toast(bufferActive?'14 tirages effectués avec les stats de la semaine passée ! 📦🎲':'14 tirages effectués pour la semaine ! 🎲');
 }
 
 
@@ -2290,20 +2313,24 @@ function showCurrentWeeklyDraws(){
 function generateWeeklyText(draws,weekStart){
   const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+6);
 let txt='';
+  const dayCounts={};
   draws.forEach(d=>{
     const day=d.day!==undefined?d.day:d.day_index;
     const dayName=DAYS_LABELS_WEEK[day]||`Jour ${day+1}`;
-    txt+=`${dayName} - Chauffeur: ${d.driver} / VIP: ${d.vip}\n`;
+    dayCounts[day]=(dayCounts[day]||0)+1;
+    txt+=`${dayName} - Train ${dayCounts[day]} - Chauffeur: ${d.driver} / VIP: ${d.vip}\n`;
   });
   txt=txt.trim();
-  return txt.trim().slice(0, 500);
+  return txt;
 }
 
 function openWeeklyModal(draws,weekStart,txt){
+  const dayCounts={};
   document.getElementById('weeklyDrawVisual').innerHTML=draws.map(d=>{
     const day=d.day!==undefined?d.day:d.day_index;
+    dayCounts[day]=(dayCounts[day]||0)+1;
     return `<div class="weekly-draw-item">
-      <div class="weekly-draw-day">${DAYS_LABELS_WEEK[day]}</div>
+      <div class="weekly-draw-day">${DAYS_LABELS_WEEK[day]} · Train ${dayCounts[day]}</div>
       <div class="weekly-draw-names">
         <span class="weekly-badge-driver">Chauffeur</span>
         <span style="font-size:13px;font-weight:700">${d.driver}</span>
